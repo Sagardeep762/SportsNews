@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Match Score</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for a modern look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* A subtle glow effect for the LIVE badge */
+        .live-badge::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-radius: 9999px;
+            background-color: #dc2626;
+            animation: pulse 1.5s infinite;
+            z-index: -1;
+        }
+        @keyframes pulse {
+            0% {
+                transform: scale(0.95);
+                opacity: 0.7;
+            }
+            70% {
+                transform: scale(1);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(0.95);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white antialiased">
+
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-500">Live Sports Scores</h1>
+            <p class="text-gray-400 mt-2">Real-time updates from the world of sports.</p>
+        </header>
+
+        <!-- Loading Spinner -->
+        <div id="loading-spinner" class="flex justify-center items-center h-64">
+             <svg class="animate-spin h-10 w-10 text-emerald-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+        </div>
+        
+        <!-- Error Message Container -->
+        <div id="error-message" class="hidden text-center bg-red-900/50 border border-red-700 p-4 rounded-lg">
+            <h3 class="font-semibold text-red-300">Could not fetch scores</h3>
+            <p class="text-red-400">There was an issue connecting to the score service. We'll keep trying.</p>
+        </div>
+
+
+        <!-- Scores Container -->
+        <div id="scores-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Score cards will be dynamically inserted here -->
+        </div>
+
+        <!-- Footer with last updated timestamp -->
+        <footer class="text-center mt-12 text-gray-500 text-sm">
+            <p>Last Updated: <span id="last-updated">Never</span></p>
+        </footer>
+
+    </div>
+
+    <script>
+        const scoresContainer = document.getElementById('scores-container');
+        const lastUpdatedElement = document.getElementById('last-updated');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const errorMessage = document.getElementById('error-message');
+
+        // --- MOCK API DATA ---
+        // In a real application, this data would come from a live sports API.
+        // We are simulating it here for demonstration purposes.
+        let mockScores = [
+            {
+                sport: 'Cricket',
+                league: 'World Championship Final',
+                teamA: { name: 'IND', score: '254/5', overs: '45.2' },
+                teamB: { name: 'AUS', score: '310/8', overs: '50.0' },
+                status: 'Live',
+                statusText: 'IND needs 57 runs in 28 balls.'
+            },
+            {
+                sport: 'Football',
+                league: 'Champions League',
+                teamA: { name: 'Real Madrid', score: 2 },
+                teamB: { name: 'FC Barcelona', score: 1 },
+                status: 'Live',
+                statusText: "82'"
+            },
+            {
+                sport: 'Basketball',
+                league: 'NBA Finals',
+                teamA: { name: 'Lakers', score: 102 },
+                teamB: { name: 'Celtics', score: 98 },
+                status: 'Finished',
+                statusText: 'Final'
+            },
+            {
+                sport: 'Football',
+                league: 'Premier League',
+                teamA: { name: 'Man United', score: 0 },
+                teamB: { name: 'Liverpool', score: 0 },
+                status: 'Upcoming',
+                statusText: "Today 19:00"
+            },
+             {
+                sport: 'Tennis',
+                league: 'Grand Slam Final',
+                teamA: { name: 'Player A', score: '6, 6, 2' },
+                teamB: { name: 'Player B', score: '4, 7, 1' },
+                status: 'Live',
+                statusText: 'Set 3'
+            },
+            {
+                sport: 'Cricket',
+                league: 'T20 Series',
+                teamA: { name: 'ENG', score: '188/7', overs: '20.0' },
+                teamB: { name: 'SA', score: '192/4', overs: '19.1' },
+                status: 'Finished',
+                statusText: 'SA won by 6 wickets'
+            }
+        ];
+
+        // Function to create an HTML element for a score card
+        const createScoreCard = (match) => {
+            const card = document.createElement('div');
+            card.className = 'bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-2xl p-5 shadow-lg transform hover:scale-105 transition-transform duration-300';
+            
+            let statusBadge = '';
+            if (match.status === 'Live') {
+                statusBadge = `<div class="relative z-0 inline-block px-3 py-1 text-sm font-semibold text-white bg-red-600 rounded-full live-badge">${match.status}</div>`;
+            } else if (match.status === 'Finished') {
+                statusBadge = `<div class="inline-block px-3 py-1 text-sm font-semibold text-gray-300 bg-gray-600 rounded-full">${match.status}</div>`;
+            } else {
+                 statusBadge = `<div class="inline-block px-3 py-1 text-sm font-semibold text-cyan-200 bg-cyan-800/60 rounded-full">${match.status}</div>`;
+            }
+
+            const teamA_Score = match.sport === 'Cricket' ? `${match.teamA.score} <span class="text-xs text-gray-400">(${match.teamA.overs})</span>` : match.teamA.score;
+            const teamB_Score = match.sport === 'Cricket' ? `${match.teamB.score} <span class="text-xs text-gray-400">(${match.teamB.overs})</span>` : match.teamB.score;
+
+
+            card.innerHTML = `
+                <div class="flex justify-between items-center mb-4">
+                    <div>
+                        <p class="text-sm text-gray-400">${match.sport}</p>
+                        <p class="font-semibold text-emerald-400">${match.league}</p>
+                    </div>
+                    ${statusBadge}
+                </div>
+                
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center bg-gray-900/50 p-3 rounded-lg">
+                        <span class="text-lg font-medium">${match.teamA.name}</span>
+                        <span class="text-2xl font-bold">${teamA_Score}</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-gray-900/50 p-3 rounded-lg">
+                        <span class="text-lg font-medium">${match.teamB.name}</span>
+                        <span class="text-2xl font-bold">${teamB_Score}</span>
+                    </div>
+                </div>
+
+                <div class="text-center mt-4 text-sm text-cyan-300 font-medium">
+                    ${match.statusText}
+                </div>
+            `;
+            return card;
+        };
+        
+        // --- MOCK API FETCH FUNCTION ---
+        const fetchScores = async () => {
+            return new Promise((resolve, reject) => {
+                // Simulate a network delay of 1 second
+                setTimeout(() => {
+                    // Simulate a potential API error (20% chance)
+                    if (Math.random() < 0.2) {
+                        reject(new Error("Failed to connect to the API."));
+                    } else {
+                        // --- Simulate live score changes ---
+                        mockScores.forEach(match => {
+                            if (match.status === 'Live') {
+                                if (match.sport === 'Football' && Math.random() > 0.9) { // Low chance of scoring
+                                    Math.random() > 0.5 ? match.teamA.score++ : match.teamB.score++;
+                                } else if (match.sport === 'Basketball') {
+                                    match.teamA.score += Math.floor(Math.random() * 3);
+                                    match.teamB.score += Math.floor(Math.random() * 3);
+                                } else if (match.sport === 'Cricket') {
+                                   let currentRuns = parseInt(match.teamA.score.split('/')[0]);
+                                   currentRuns += Math.floor(Math.random() * 6) + 1; // 1 to 6 runs
+                                   let wickets = match.teamA.score.split('/')[1];
+                                   match.teamA.score = `${currentRuns}/${wickets}`;
+                                }
+                            }
+                        });
+                        resolve(mockScores);
+                    }
+                }, 1000);
+            });
+        };
+
+        // Function to render the scores on the page
+        const renderScores = async () => {
+             try {
+                const scores = await fetchScores();
+                errorMessage.classList.add('hidden'); // Hide error if successful
+                
+                // Hide spinner once data is fetched
+                if (!loadingSpinner.classList.contains('hidden')) {
+                    loadingSpinner.classList.add('hidden');
+                }
+                
+                scoresContainer.innerHTML = ''; // Clear previous scores
+                scores.forEach(match => {
+                    const card = createScoreCard(match);
+                    scoresContainer.appendChild(card);
+                });
+
+                // Update the timestamp
+                const now = new Date();
+                lastUpdatedElement.textContent = now.toLocaleTimeString();
+
+            } catch (error) {
+                console.error(error.message);
+                errorMessage.classList.remove('hidden'); // Show error message
+                // Don't hide the spinner on error, so user knows it's still trying
+            }
+        };
+
+        // --- INITIALIZE ---
+        // Fetch scores immediately on page load
+        renderScores();
+
+        // Then, set an interval to refresh the scores every 5 seconds
+        setInterval(renderScores, 5000);
+
+    </script>
+</body>
+</html>
+
